@@ -21,10 +21,11 @@ export const DIGEST_PROJECT = "ROTC Digest To Do";
 
 export const SECTION_NAMES = [
   "Taskers",
-  "A1 To-Do",
-  "Team: ACDO",
-  "Team: PARO",
-  "Team: DEVO",
+  "A5 To-Do",
+  "Team: COTO",
+  "Team: CONO",
+  "Team: PFO",
+  "A5 Pipeline",
   "Assignments",
   "Exams",
   "Meetings",
@@ -36,7 +37,9 @@ export const SECTION_NAMES = [
   "Life Areas",
 ];
 
-export const TEAM_SECTIONS = ["Team: ACDO", "Team: PARO", "Team: DEVO"];
+export const TEAM_SECTIONS = ["Team: COTO", "Team: CONO", "Team: PFO"];
+export const PIPELINE_SECTION = "A5 Pipeline";
+const PIPELINE_KINDS = new Set(["pipeline", "llab", "objective"]);
 
 const TYPE_MAP = {
   homework: "Homework",
@@ -59,6 +62,7 @@ const NON_COURSE = new Set([
   ...Object.keys(TYPE_MAP),
   "school", "rotc", "life", "tasker", "workout", "goal", "habit", "area", "course",
   "acdo", "paro", "devo", "lift", "run", "spring2027",
+  "coto", "cono", "pfo", "pipeline", "llab", "objective",
 ]);
 
 const AREA_MAP = { school: "School", rotc: "ROTC", life: "Life" };
@@ -177,6 +181,10 @@ export function normalizeTask(raw, sectionName = "") {
     horizon: canon(meta.horizon),
     detail: str(meta.detail),
     kind: canon(meta.kind),
+    stream: canon(meta.stream),
+    stage: str(meta.stage),
+    week: str(meta.week),
+    obj: str(meta.obj),
     startHour: parseTime(meta.start),
     endHour: parseTime(meta.end),
     durationMinutes: durationMinutes(raw),
@@ -235,6 +243,22 @@ export function meetingKind(task) {
   if (task.kind === "paro" || task.kind === "meeting") return task.kind;
   if (task.labels.some((label) => canon(label) === "paro")) return "paro";
   return "meeting";
+}
+
+// "llab" (LLAB/SPMT production deadlines) or "objective" (out-of-LLAB objective milestones); "" if not a pipeline task.
+export function pipelineStream(task) {
+  const labels = (task.labels || []).map(canon);
+  for (const value of [task.stream, task.kind]) {
+    if (value === "llab" || value === "objective") return value;
+  }
+  if (labels.includes("llab")) return "llab";
+  if (labels.includes("objective")) return "objective";
+  if (task.section === PIPELINE_SECTION || task.kind === "pipeline" || labels.includes("pipeline")) return task.stage ? "objective" : "llab";
+  return "";
+}
+
+export function isPipelineTask(task) {
+  return task.section === PIPELINE_SECTION || PIPELINE_KINDS.has(task.kind) || PIPELINE_KINDS.has(task.stream);
 }
 
 export function sameCourse(task, code) {
@@ -436,7 +460,13 @@ export function buildModel({ sections = [], osTasks = [], digestTasks = [], comp
   const finals = examAll.filter(isFinals);
   const exams = examAll.filter((task) => !isFinals(task));
   const taskers = (grouped.get("Taskers") || []).slice().sort(byDate);
-  const a1 = (grouped.get("A1 To-Do") || []).slice().sort(byDate);
+  const a5 = (grouped.get("A5 To-Do") || []).slice().sort(byDate);
+  const pipelineSeen = new Set();
+  const pipeline = [...grouped.values()].flat()
+    .filter(isPipelineTask)
+    .filter((task) => (pipelineSeen.has(task.id) ? false : (pipelineSeen.add(task.id), true)))
+    .map((task) => ({ ...task, stream: pipelineStream(task) }))
+    .sort(byDate);
   const teams = TEAM_SECTIONS.filter((name) => present.has(name)).map((name) => {
     const items = (grouped.get(name) || []).slice().sort((a, b) => a.childOrder - b.childOrder || a.content.localeCompare(b.content));
     const head = items.find((item) => item.role || item.member) || null;
@@ -448,7 +478,7 @@ export function buildModel({ sections = [], osTasks = [], digestTasks = [], comp
       items,
     };
   });
-  const meetingTasks = (grouped.get("Meetings") || []).slice().sort(byDate);
+  const meetingTasks = (grouped.get("Meetings") || []).filter((task) => !isPipelineTask(task)).slice().sort(byDate);
   const workouts = (grouped.get("Workouts") || []).slice().sort((a, b) => byDate(a, b) || (a.startHour || 0) - (b.startHour || 0));
   const goals = (grouped.get("Goals") || []).slice().sort((a, b) => a.childOrder - b.childOrder);
   const habits = grouped.get("Habits") || [];
@@ -474,7 +504,8 @@ export function buildModel({ sections = [], osTasks = [], digestTasks = [], comp
     exams,
     finals,
     taskers,
-    a1,
+    a5,
+    pipeline,
     teams,
     meetings: meetingTasks,
     workouts,
