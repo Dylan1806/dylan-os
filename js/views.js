@@ -7,7 +7,6 @@ import {
   initials,
   nextListenLabel,
   readingProgress,
-  meetingKind,
   sameCourse,
   shortName,
   springWeekEvents,
@@ -61,7 +60,7 @@ const TYPE_COLOR = {
 const TABS = [
   { value: "home", label: "🏠 Home" },
   { value: "school", label: "📚 School" },
-  { value: "rotc", label: "✈️ ROTC (A1)" },
+  { value: "rotc", label: "✈️ ROTC (A5)" },
   { value: "life", label: "🏃 Life" },
 ];
 
@@ -605,7 +604,7 @@ function calendarBlock(state, actions, color) {
 
 function home(state, actions) {
   const { model } = state;
-  const weekTasks = tasksThisWeek(model.a1, model.today);
+  const weekTasks = tasksThisWeek(model.a5, model.today);
   const weekAssign = shown(state, model.assignments.filter((task) => task.date >= model.today && task.date <= model.weekEnd));
   const upcomingExams = model.exams.filter((task) => task.date >= model.today);
   const workouts = stillOpen(state, model.workouts).filter((task) => task.date >= model.today).sort((a, b) => a.date.localeCompare(b.date) || (a.startHour || 0) - (b.startHour || 0));
@@ -631,7 +630,7 @@ function home(state, actions) {
         ),
       ),
       col(2.4, 420,
-        h("div", null, bar("🎓", "Courses right now"), model.courses.length ? courseCards(state, actions, { selectable: false }) : empty("No courses yet.")),
+        h("div", null, bar("🎓", "Courses right now"), model.courses.some((course) => !course.task.completed) ? courseCards(state, actions, { selectable: false }) : empty("No courses yet.")),
         h("div", null, bar("✅", "Tasks this week"), taskList(state, actions, weekTasks)),
         h("div", null, bar("📝", "Assignments this week"), assignTable(state, actions, weekAssign, true)),
       ),
@@ -689,7 +688,7 @@ function school(state, actions) {
   return h("div", { class: "stack" },
     h("div", null,
       bar("🎓", `Courses: ${model.termLabel}`),
-      model.courses.length ? courseCards(state, actions, { selectable: true }) : empty("No courses yet."),
+      model.courses.some((course) => !course.task.completed) ? courseCards(state, actions, { selectable: true }) : empty("No courses yet."),
     ),
     course ? h("div", { class: "heading-20" }, `📘 ${course.code}`) : h("div", { class: "sub" }, "Select a course."),
     course ? h("div", { class: "row" },
@@ -750,12 +749,15 @@ function school(state, actions) {
   );
 }
 
+const PIPELINE_LIMIT = 12;
+
 function rotc(state, actions) {
   const { model } = state;
   const taskers = shown(state, model.taskers);
-  const a1 = tasksThisWeek(model.a1.filter((task) => task.area === "ROTC"), model.today);
-  const meetings = shown(state, model.meetings.filter((task) => meetingKind(task) !== "paro" && task.date >= model.today && task.date <= model.weekEnd));
-  const paro = shown(state, model.meetings.filter((task) => meetingKind(task) === "paro" && (!task.date || task.date >= model.today)));
+  const a5 = tasksThisWeek(model.a5.filter((task) => task.area === "ROTC"), model.today);
+  const meetings = shown(state, model.meetings.filter((task) => task.date >= model.today && task.date <= model.weekEnd));
+  const pipelineAll = shown(state, model.pipeline.filter((task) => !task.completed));
+  const pipeline = pipelineAll.slice(0, PIPELINE_LIMIT);
   const digest = state.raw?.digest ? shown(state, model.digest) : null;
   return h("div", { class: "stack" },
     h("div", null,
@@ -805,7 +807,7 @@ function rotc(state, actions) {
     ),
     h("div", { class: "row" },
       col(1.4, 320,
-        h("div", null, bar("✅", "My A1 to-dos this week", NAVY), taskList(state, actions, a1)),
+        h("div", null, bar("✅", "My A5 to-dos this week", NAVY), taskList(state, actions, a5)),
         h("div", null,
           bar("📋", "To-do list", NAVY),
           digest == null ? empty("The project “ROTC Digest To Do” was not found in this account.")
@@ -836,15 +838,24 @@ function rotc(state, actions) {
           }), true) : empty("Nothing this week."),
         ),
         h("div", null,
-          bar("📣", "PARO content calendar", NAVY),
-          paro.length ? card(paro.map((task) => {
-            const on = isChecked(state, task);
-            return h("div", { class: on ? "meet is-done" : "meet" },
-              box(state, task, actions),
-              h("span", { style: { flex: "1", fontSize: "13px" }, class: on ? "strike on" : "" }, task.content.replace(/\s*\(PARO\)\s*$/i, "")),
-              h("span", { class: "sub nowrap" }, task.date ? fd(task.date) : task.time),
-            );
-          }), true) : empty("Nothing coming up."),
+          bar("📣", "A5 weekly pipeline", NAVY),
+          pipeline.length ? card([
+            ...pipeline.map((task) => {
+              const on = isChecked(state, task);
+              const over = task.date && task.date < model.today;
+              const detail = [task.owner, task.week, task.obj, task.stage].filter(Boolean).join(" · ");
+              return h("div", { class: on ? "meet is-done" : "meet" },
+                box(state, task, actions),
+                pill(task.stream === "llab" ? "accent" : "neutral", task.stream === "llab" ? "LLAB" : "OBJ"),
+                h("div", { style: { flex: "1", minWidth: "0" } },
+                  h("div", { style: { fontSize: "13px" }, class: on ? "strike on" : "" }, task.content),
+                  detail ? h("div", { class: "sub" }, detail) : null,
+                ),
+                h("span", { class: "sub nowrap", style: { color: over ? "var(--danger)" : task.date === model.today ? "var(--warning)" : "var(--text-2)" } }, task.date ? fd(task.date) : task.time),
+              );
+            }),
+            pipelineAll.length > pipeline.length ? h("div", { class: "sub mt6" }, "+" + (pipelineAll.length - pipeline.length) + " more") : null,
+          ], true) : empty("Nothing in the pipeline."),
         ),
       ),
     ),

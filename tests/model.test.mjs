@@ -160,8 +160,9 @@ function task(partial) {
 test("buildModel groups sections by name and sorts taskers by due date", () => {
   const sections = [
     ["Taskers", "s-task"],
-    ["A1 To-Do", "s-a1"],
-    ["Team: ACDO", "s-acdo"],
+    ["A5 To-Do", "s-a5"],
+    ["Team: COTO", "s-coto"],
+    ["A5 Pipeline", "s-pipe"],
     ["Assignments", "s-as"],
     ["Exams", "s-ex"],
     ["Courses", "s-c"],
@@ -176,9 +177,9 @@ test("buildModel groups sections by name and sorts taskers by due date", () => {
   const osTasks = [
     task({ id: "t2", content: "Later tasker", section: "s-task", due: { date: "2026-11-20" }, description: '{"source":"Staff","dueLabel":"Fri"}', labels: ["tasker"] }),
     task({ id: "t1", content: "Older tasker", section: "s-task", due: { date: "2026-11-10" }, description: '{"source":"Orders","dueLabel":"Tue","note":"bring form"}', labels: ["tasker"] }),
-    task({ id: "a1", content: "Read chapter", section: "s-a1", due: { date: "2026-11-18" }, description: '{"area":"School"}', labels: ["school"] }),
-    task({ id: "a2", content: "Formation", section: "s-a1", due: { date: "2026-11-16" }, description: '{"area":"ROTC"}', labels: ["rotc"] }),
-    task({ id: "tm", content: "Call roster", section: "s-acdo", description: '{"role":"Lead","member":"Sam Lee","dueLabel":"Today","checkIn":"Due"}', labels: ["acdo"] }),
+    task({ id: "a1", content: "Read chapter", section: "s-a5", due: { date: "2026-11-18" }, description: '{"area":"School"}', labels: ["school"] }),
+    task({ id: "a2", content: "Formation", section: "s-a5", due: { date: "2026-11-16" }, description: '{"area":"ROTC"}', labels: ["rotc"] }),
+    task({ id: "tm", content: "Call roster", section: "s-coto", description: '{"role":"Lead","member":"Sam Lee","dueLabel":"Today","checkIn":"Due"}', labels: ["coto"] }),
     task({ id: "hw", content: "Problem set", section: "s-as", due: { date: "2026-11-19T23:00:00" }, description: '{"course":"DEMO101","type":"homework"}', labels: ["DEMO101", "homework"] }),
     task({ id: "rd", content: "SB Chapter 2", section: "s-as", due: { date: "2026-11-12" }, description: '{"course":"DEMO101","type":"reading"}', labels: ["reading"] }),
     task({ id: "ex", content: "Midterm", section: "s-ex", due: { date: "2026-11-25" }, description: '{"course":"DEMO101","type":"exam","time":"9:00 AM"}', labels: ["exam"] }),
@@ -189,7 +190,9 @@ test("buildModel groups sections by name and sorts taskers by due date", () => {
     task({ id: "h1", content: "Lifts", section: "s-h", description: '{"target":3,"per":"week","matchLabel":"lift"}', labels: ["habit"] }),
     task({ id: "w1", content: "Squat", section: "s-w", due: { date: "2026-11-17" }, description: '{"start":"07:00","end":"08:00","kind":"lift"}', labels: ["lift"] }),
     task({ id: "m1", content: "Lab brief", section: "s-m", due: { date: "2026-11-18T15:30:00" }, description: '{"kind":"meeting"}', labels: ["rotc"] }),
-    task({ id: "p1", content: "Post recap", section: "s-m", due: { date: "2026-11-19" }, description: '{"kind":"paro"}', labels: ["paro"] }),
+    task({ id: "p1", content: "Draft plan", section: "s-pipe", due: { date: "2026-11-19" }, description: '{"stream":"llab","owner":"Sam Lee","week":"TW 1"}', labels: ["llab"] }),
+    task({ id: "p2", content: "Send quiz info", section: "s-pipe", due: { date: "2026-11-17" }, description: '{"stream":"objective","stage":"Send Info","week":"Pre-Sem","obj":"1.1"}', labels: ["objective"] }),
+    task({ id: "p3", content: "Kind-only item", section: "s-m", due: { date: "2026-11-20" }, description: '{"kind":"objective"}', labels: [] }),
     task({ id: "ar", content: "Fitness", section: "s-l", description: '{"kind":"area","emoji":"🏋️","tab":"life"}', labels: ["area"] }),
     task({ id: "pr", content: "Newsletter", section: "s-l", description: '{"kind":"project","owner":"Sam","next":"Draft","status":"Active","tone":"accent"}', labels: ["project"] }),
     task({
@@ -217,7 +220,7 @@ test("buildModel groups sections by name and sorts taskers by due date", () => {
   assert.deepEqual(model.taskers.map((item) => item.id), ["t1", "t2"]);
   assert.equal(model.taskers[0].source, "Orders");
   assert.equal(model.taskers[0].note, "bring form");
-  assert.equal(model.a1.find((item) => item.id === "a2").area, "ROTC");
+  assert.equal(model.a5.find((item) => item.id === "a2").area, "ROTC");
   assert.equal(model.teams[0].member, "Sam Lee");
   assert.equal(model.teams[0].checkIn, "Due");
   assert.equal(model.assignments.find((item) => item.id === "hw").typeLabel, "Homework");
@@ -236,7 +239,15 @@ test("buildModel groups sections by name and sorts taskers by due date", () => {
   assert.equal(model.digest[0].date < "2026-11-16", true);
   assert.equal(model.digest[1].priority, "p4");
   assert.ok(model.assignments.some((item) => item.completed && item.id === "done-1"));
-  assert.ok(model.missingSections.includes("Team: PARO"));
+  assert.ok(model.missingSections.includes("Team: CONO"));
+  assert.ok(!model.missingSections.includes("A5 Pipeline"));
+  assert.deepEqual(model.pipeline.map((item) => item.id), ["p2", "p1", "p3"]);
+  assert.deepEqual(model.pipeline.map((item) => item.stream), ["objective", "llab", "objective"]);
+  assert.equal(model.pipeline[0].stage, "Send Info");
+  assert.equal(model.pipeline[0].week, "Pre-Sem");
+  assert.equal(model.pipeline[0].obj, "1.1");
+  assert.equal(model.pipeline[1].owner, "Sam Lee");
+  assert.ok(!model.meetings.some((item) => item.id === "p3"));
   assert.equal(springWhen(model.spring[0].meetings), "Tue Thu 9:00 AM–10:15 AM");
   const week = springWeekEvents(model.spring, "2026-11-16");
   assert.ok(week.some((event) => event.date === "2026-11-17" && event.title === "DEMO201"));
